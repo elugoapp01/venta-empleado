@@ -428,7 +428,7 @@
 
         /* ========== MODALES ========== */
         .modal, .modal-confirmacion, .modal-usuarios,
-        .modal-excel, .modal-precio, .modal-scanner, .modal-reimprimir {
+        .modal-excel, .modal-precio, .modal-scanner, .modal-reimprimir, .modal-excepcion {
             position: fixed; inset: 0;
             background: rgba(0,0,0,0.75);
             display: none; justify-content: center;
@@ -438,7 +438,7 @@
         .modal.active, .modal-confirmacion.active,
         .modal-usuarios.active, .modal-excel.active,
         .modal-precio.active, .modal-scanner.active,
-        .modal-reimprimir.active { display: flex; }
+        .modal-reimprimir.active, .modal-excepcion.active { display: flex; }
 
         .modal-content, .confirmacion-content, .excel-content {
             background: white; border-radius: 20px;
@@ -496,7 +496,7 @@
 
         .modal input, .modal select,
         .modal-usuarios input, .modal-usuarios select,
-        .modal-reimprimir input {
+        .modal-reimprimir input, .modal-excepcion input {
             width: 100%; padding: 12px 14px;
             margin: 6px 0;
             border: 2px solid var(--gris-borde); border-radius: 12px;
@@ -511,7 +511,7 @@
         }
         .modal input:focus, .modal select:focus,
         .modal-usuarios input:focus, .modal-usuarios select:focus,
-        .modal-reimprimir input:focus {
+        .modal-reimprimir input:focus, .modal-excepcion input:focus {
             border-color: var(--dorado); outline: none;
         }
 
@@ -1267,6 +1267,23 @@
     </div>
 </div>
 
+<!-- MODAL TURNO EXCEPCIÓN 8800 -->
+<div id="modalExcepcion" class="modal-excepcion">
+    <div class="modal-content compact">
+        <h3><i class="fas fa-key"></i> REGISTRO DE VENTA</h3>
+        <p style="font-size:0.75rem;color:var(--texto-suave);margin-bottom:8px;">
+            Capture los datos del empleado para habilitar la venta.
+        </p>
+        <input type="text" id="excepcionEmpleado" class="compact-input" placeholder="Nº DE EMPLEADO" autocomplete="off">
+        <input type="text" id="excepcionNombre" class="compact-input" placeholder="NOMBRE COMPLETO" autocomplete="off">
+        <div id="excepcionError" class="error-text"></div>
+        <div class="modal-buttons compact-buttons">
+            <button class="btn-agregar-modal" id="btnExcepcionAceptar">HABILITAR VENTA</button>
+            <button class="btn-cancelar-modal" id="btnExcepcionCancelar">CANCELAR</button>
+        </div>
+    </div>
+</div>
+
 <!-- MODAL SCANNER -->
 <div id="modalScanner" class="modal-scanner">
     <div class="modal-content">
@@ -1447,6 +1464,11 @@
 
     let ultimaVenta = null;
 
+
+    // ==================== EXCEPCIÓN 8800 ====================
+    const TURNO_EXCEPCION = "8800";
+    let modoExcepcion = false;
+
     // ==================== UTILIDADES ====================
     function toUpper(str) { return str ? str.toString().toUpperCase().trim() : ""; }
 
@@ -1607,6 +1629,29 @@
     async function validarTurnoAutomatico() {
         const numTurno = document.getElementById("turnoInput").value;
         const infoDiv = document.getElementById("turnoInfoLinea");
+        // ===== EXCEPCIÓN: TURNO ESPECIAL (VENTAS ILIMITADAS) =====
+        if (String(numTurno).trim() === TURNO_EXCEPCION) {
+            turnoActual = null;
+            ventaPermitida = false;
+            turnoYaUsado = false;
+            modoExcepcion = true;
+            habilitarBuscador(false);
+            actualizarEstadoTurnoUI();
+            infoDiv.style.display = "flex";
+            infoDiv.innerHTML = '<span class="turno-dato-linea"><i class="fas fa-key"></i> REGISTRO MANUAL</span>';
+            abrirModalExcepcion();
+            return;
+        }
+
+        if (modoExcepcion) {
+            modoExcepcion = false;
+            turnoActual = null;
+            ventaPermitida = false;
+            turnoYaUsado = false;
+            habilitarBuscador(false);
+            actualizarEstadoTurnoUI();
+        }
+
 
         if (!numTurno) {
             infoDiv.style.display = "none";
@@ -1672,6 +1717,63 @@
             habilitarBuscador(false); actualizarEstadoTurnoUI();
         }
     }
+
+    // ==================== MODAL EXCEPCIÓN 8800 ====================
+    function abrirModalExcepcion() {
+        document.getElementById("excepcionEmpleado").value = "";
+        document.getElementById("excepcionNombre").value = "";
+        document.getElementById("excepcionError").innerHTML = "";
+        document.getElementById("modalExcepcion").classList.add("active");
+        setTimeout(() => document.getElementById("excepcionEmpleado").focus(), 100);
+    }
+
+    function cerrarModalExcepcion() {
+        document.getElementById("modalExcepcion").classList.remove("active");
+    }
+
+    function aceptarExcepcion() {
+        const emp = toUpper(document.getElementById("excepcionEmpleado").value);
+        const nom = toUpper(document.getElementById("excepcionNombre").value);
+        const err = document.getElementById("excepcionError");
+
+        if (!emp) { err.innerHTML = "❌ INGRESA Nº DE EMPLEADO"; return; }
+        if (!nom) { err.innerHTML = "❌ INGRESA NOMBRE"; return; }
+
+        turnoActual = {
+            numero: parseInt(TURNO_EXCEPCION),
+            empleado: emp,
+            nombreCompleto: nom,
+            nombre: nom,
+            estado: "confirmado",
+            esExcepcion: true
+        };
+        ventaPermitida = true;
+        turnoYaUsado = false;
+        modoExcepcion = true;
+
+        document.getElementById("turnoInfoLinea").innerHTML = `
+            <span class="turno-dato-linea"><i class="fas fa-id-card"></i> ${emp}</span>
+            <span class="turno-dato-linea"><i class="fas fa-user"></i> ${nom.substring(0,22)}</span>
+            <span class="turno-dato-linea" style="color:#1F6C4A;"><i class="fas fa-check-circle"></i> HABILITADO</span>`;
+
+        habilitarBuscador(true);
+        actualizarEstadoTurnoUI();
+        cerrarModalExcepcion();
+        setTimeout(() => document.getElementById("buscador").focus(), 100);
+    }
+
+    function cancelarExcepcion() {
+        cerrarModalExcepcion();
+        document.getElementById("turnoInput").value = "";
+        turnoActual = null;
+        ventaPermitida = false;
+        modoExcepcion = false;
+        turnoYaUsado = false;
+        document.getElementById("turnoInfoLinea").style.display = "none";
+        habilitarBuscador(false);
+        actualizarEstadoTurnoUI();
+    }
+
 
     // ==================== BÚSQUEDA ====================
     function buscarArticulos() {
@@ -2162,7 +2264,8 @@
                     total_lineas: carrito.length,
                     total: total,
                     usuario_que_vende: usuarioActual.nombre,
-                    estado: "PENDIENTE"
+                    estado: "PENDIENTE",
+                    es_excepcion: !!turnoActual.esExcepcion
                 };
                 tx.set(db.collection("ventas").doc(idVenta), ventaData);
 
@@ -2211,12 +2314,24 @@
 
             carrito = [];
             renderCarrito();
-            turnoYaUsado = true;
-            ventaPermitida = false;
-            habilitarBuscador(false);
-            actualizarEstadoTurnoUI();
-            document.getElementById("turnoInfoLinea").innerHTML =
-                '<span class="turno-dato-linea"><i class="fas fa-ban" style="color:#C44536;"></i> TURNO YA UTILIZADO</span>';
+
+            if (!modoExcepcion) {
+                turnoYaUsado = true;
+                ventaPermitida = false;
+                habilitarBuscador(false);
+                actualizarEstadoTurnoUI();
+                document.getElementById("turnoInfoLinea").innerHTML =
+                    '<span class="turno-dato-linea"><i class="fas fa-ban" style="color:#C44536;"></i> TURNO YA UTILIZADO</span>';
+            } else {
+                ventaPermitida = true;
+                turnoYaUsado = false;
+                actualizarEstadoTurnoUI();
+                document.getElementById("turnoInfoLinea").innerHTML = `
+                    <span class="turno-dato-linea"><i class="fas fa-id-card"></i> ${turnoActual.empleado}</span>
+                    <span class="turno-dato-linea"><i class="fas fa-user"></i> ${(turnoActual.nombreCompleto || '').substring(0,22)}</span>
+                    <span class="turno-dato-linea" style="color:#1F6C4A;"><i class="fas fa-check-circle"></i> HABILITADO</span>`;
+                habilitarBuscador(true);
+            }
 
         } catch (e) {
             LOG.error("Error al enviar venta:", e);
@@ -2914,6 +3029,18 @@
             btn.textContent = "ACEPTAR Y DESCARGAR PDF";
         });
 
+
+        // ===== EXCEPCIÓN 8800 =====
+        document.getElementById("btnExcepcionAceptar").addEventListener("click", aceptarExcepcion);
+        document.getElementById("btnExcepcionCancelar").addEventListener("click", cancelarExcepcion);
+        document.getElementById("excepcionEmpleado").addEventListener("keydown", function(e) {
+            if (e.key === "Enter") { e.preventDefault(); document.getElementById("excepcionNombre").focus(); }
+        });
+        document.getElementById("excepcionNombre").addEventListener("keydown", function(e) {
+            if (e.key === "Enter") { e.preventDefault(); aceptarExcepcion(); }
+        });
+
+
         // Reimprimir
         document.getElementById("btnReimprimirConfirmar").addEventListener("click", reimprimirTurno);
         document.getElementById("btnReimprimirCancelar").addEventListener("click", cerrarModalReimprimir);
@@ -2940,6 +3067,7 @@
                 if (document.getElementById("modalPrecio").classList.contains("active")) cerrarModalPrecio();
                 if (document.getElementById("modalScanner").classList.contains("active")) cerrarScanner();
                 if (document.getElementById("modalReimprimir").classList.contains("active")) cerrarModalReimprimir();
+                if (document.getElementById("modalExcepcion").classList.contains("active")) cancelarExcepcion();
             }
         });
 
